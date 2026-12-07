@@ -29,7 +29,7 @@ incident ──► redact + bound context ──► LLM ──► validate ─�
 | --- | --- |
 | Local role simulation | `viewer` can read reports. `engineer` can analyze, log attempts, and close. `lead` can also see usage. |
 | Rationed suggestions | Each supplied user identifier gets a fixed number of analyses per rolling window (default 5 per hour), reserved transactionally using SQLite. This keeps cost predictable and stops people from outsourcing their judgment. |
-| Forced engagement | An incident can't be closed until something has been logged against every hypothesis, or a confirmed *none of the above* attempt has been recorded. |
+| Forced engagement | An incident can't be closed until something has been logged against every hypothesis, or a confirmed *none of the above* attempt has been recorded. If Zeus offers no hypotheses, a confirmed *none of the above* finding is required, so nothing enters institutional memory uninvestigated. |
 | Redaction | Best-effort pattern-based filtering of common secrets and identifiers in outbound context; not a guarantee of anonymization. |
 | Audit trail | Selected workspace events, including failed analyses, are appended to JSONL; the file is not tamper-proof. |
 
@@ -90,6 +90,8 @@ Set `ZEUS_MODEL` to choose a specific model, and `ZEUS_HOME` to change where sta
 }
 ```
 
+Signals also accept [Montell](https://github.com/jbyers3/montel)'s field names: `metric` for `name`, `observed_at` for `timestamp`, plus optional `resource` and `status`. Other fields are ignored. A list field given as a single string is treated as a one-item list.
+
 ## Layout
 
 | Module | Responsibility |
@@ -111,4 +113,4 @@ pytest
 
 ## License
 
-Copyright © 2026 JB Byers. All rights reserved. The source is published so it can be read and evaluated; see [LICENSE](LICENSE).
+Copyright © 2026 JB Byers. All rights reserved. The source is published so it can be read, and run locally to evaluate it; see [LICENSE](LICENSE).
