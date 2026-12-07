@@ -35,7 +35,7 @@ incident ──► redact + bound context ──► LLM ──► validate ─�
 
 ## Scope and limitations
 
-Zeus is a local CLI prototype, not a production multi-tenant service. The caller supplies the user and role; these are not authenticated identities. Do not expose the CLI or workspace to untrusted users. Local files may contain raw incident data and model output; use synthetic or approved data only. Redaction cannot detect all credentials, PII, opaque tokens, or encoded secrets, and can over-redact numeric identifiers. External providers receive the filtered context.
+Zeus is a local CLI prototype, not a production multi-tenant service. The user is either supplied with `--user` or, when that is omitted, taken from the caller's AWS identity (STS GetCallerIdentity). Because the CLI runs on the caller's machine, an explicit `--user` still overrides it, and roles are still caller-supplied; enforced identity needs Zeus to run server-side. Do not expose the CLI or workspace to untrusted users. Local files may contain raw incident data and model output; use synthetic or approved data only. Redaction cannot detect all credentials, PII, opaque tokens, or encoded secrets, and can over-redact numeric identifiers. External providers receive the filtered context.
 
 The rolling-window budget uses SQLite transactions; individual JSON snapshots use atomic replacement. Other workspace operations and JSONL logs are still single-process oriented and are not transactionally coordinated. Use one workspace process at a time. The new budget store does not import prior JSON reservations; use a new demo workspace for this version. Failed provider requests consume a reservation.
 
@@ -66,7 +66,7 @@ zeus usage --user lead1 --role lead      # per-user activity
 
 ### Using a real model
 
-Zeus has no required dependencies and works with any provider:
+Zeus has no required dependencies (AWS support is the optional `[aws]` extra) and works with any provider:
 
 ```bash
 export ANTHROPIC_API_KEY=...   # or OPENAI_API_KEY
@@ -74,6 +74,62 @@ zeus --provider anthropic analyze examples/incident_blocking.json --user jb
 ```
 
 Set `ZEUS_MODEL` to choose a specific model, and `ZEUS_HOME` to change where state is stored (default `.zeus/`).
+
+## Connect to Montell
+
+[Montell](https://github.com/jbyers3/montel) collects signals from security, database and cloud tools. Zeus can pull its latest readings and analyze them: **Montell observes. Zeus reasons. Engineers decide.**
+
+```
+Montell (AWS)                                   Zeus (your machine or CloudShell)
+EventBridge ─► Collector Lambda ─► DynamoDB      GET /api/signals, SigV4-signed with your AWS identity
+                                     ▲           ─► one application's readings become an incident
+                    API Gateway (IAM only) ◄──── ─► analyze, attempt, close as usual
+```
+
+Zeus only reads from Montell; it never writes back. Requests are signed with your own AWS credentials, so IAM decides who can read signals, and Zeus records you by your AWS identity when you don't pass `--user`.
+
+**From AWS CloudShell** (credentials are already there; Zeus needs Python 3.10 or newer, so check `python3 --version`):
+
+```bash
+git clone https://github.com/jbyers3/zeus && cd zeus
+python3 -m pip install -e ".[aws]"   # outside a virtualenv, add --user
+export MONTELL_API_URL=$(aws cloudformation describe-stacks --stack-name montell-demo \
+  --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
+
+zeus whoami                                               # who Zeus will record you as
+zeus montell-status                                       # collectors and signal counts per application
+zeus analyze --from-montell --app demo-commerce --dry-run # exactly what would go to the model; uses no budget
+zeus analyze --from-montell --app demo-commerce \
+  --change "CHG-5150: index maintenance moved to 10:00"   # optional context Montell doesn't collect yet
+```
+
+If `zeus` isn't found after installing, run it as `python3 -m zeus.cli` instead (for example `python3 -m zeus.cli whoami`).
+
+From your own machine, install with `pip install -e ".[aws]"` and use any AWS CLI credentials (`aws configure`, `aws sso login`, or `AWS_PROFILE`). For a local Montell (`python -m montell --mode demo`), add `--montell-url http://127.0.0.1:8080 --montell-unsigned`.
+
+How readings become an incident:
+
+- One application per incident. If Montell reports several, choose one with `--app`.
+- Montell's `status` decides what is abnormal. Critical and warning readings come first so they survive the context limit; healthy readings stay as context, because a normal reading is evidence against some causes.
+- If every reading is healthy, Zeus refuses to spend an analysis.
+- The incident id is `MON-<app>-<UTC time>` unless you pass `--incident-id`.
+- Montell doesn't collect change records or maintenance windows yet; add them with `--change` and `--maintenance`.
+
+**Least-privilege IAM.** To give a person or role only what Zeus needs, attach this policy (fill in your region, account ID and API ID from the `ApiUrl`). `sts:GetCallerIdentity` needs no permission.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": "execute-api:Invoke",
+    "Resource": [
+      "arn:aws:execute-api:REGION:ACCOUNT_ID:API_ID/v1/GET/api/signals",
+      "arn:aws:execute-api:REGION:ACCOUNT_ID:API_ID/v1/GET/api/collectors"
+    ]
+  }]
+}
+```
 
 ## Incident format
 
@@ -103,6 +159,8 @@ Signals also accept [Montell](https://github.com/jbyers3/montel)'s field names: 
 | `zeus/workspace.py` | Roles, rationing, forced engagement, close-out |
 | `zeus/audit.py` | Append-only audit log and usage summary |
 | `zeus/providers.py` | Anthropic, OpenAI, and offline mock providers |
+| `zeus/montell.py` | Read-only Montell client and incident shaping |
+| `zeus/aws.py` | SigV4 signing and AWS caller identity (optional `[aws]` extra) |
 | `zeus/cli.py` | Command-line interface |
 
 ## Tests

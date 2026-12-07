@@ -50,6 +50,8 @@ def render_report(
     else:
         out.append("Nothing logged yet.")
 
+    if analysis.at_risk:
+        out += ["", "## At risk", ""] + [f"- {r}" for r in analysis.at_risk]
     if analysis.missing_context:
         out += ["", "## Missing context", ""] + [f"- {m}" for m in analysis.missing_context]
     if analysis.similar_events:

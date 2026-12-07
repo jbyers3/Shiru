@@ -99,6 +99,10 @@ _RULES: list[tuple[tuple[str, ...], str, list[str]]] = [
      "Lock contention from a long-running or uncommitted transaction",
      ["Find the head blocker and the statement it is running",
       "Check whether the blocking session belongs to a batch job or a user"]),
+    (("long_running", "expensive_query", "slow_query"),
+     "An expensive or long-running query is consuming database resources",
+     ["Find the query by its hash and pull its current plan",
+      "Check whether it is blocking other sessions or starving CPU"]),
     (("cpu",),
      "CPU saturation from an expensive query or a plan regression",
      ["Pull the top queries by CPU for the window",
@@ -127,7 +131,9 @@ _RULES: list[tuple[tuple[str, ...], str, list[str]]] = [
 
 
 # A reading inside its normal range is not evidence of a problem, so the mock
-# never cites it in support of a hypothesis. (metric fragment, "is normal" test)
+# never cites it in support of a hypothesis. When the source reports a status
+# (Montell does), that status decides; these ranges are the fallback.
+# (metric fragment, "is normal" test)
 _NORMAL_RANGES: list[tuple[str, Callable[[float], bool]]] = [
     ("cpu", lambda v: v < 80),
     ("page_life", lambda v: v >= 300),
@@ -135,6 +141,9 @@ _NORMAL_RANGES: list[tuple[str, Callable[[float], bool]]] = [
     ("memory_grants_pending", lambda v: v == 0),
 ]
 _READING = re.compile(r"=\s*(-?\d+(?:\.\d+)?)(?=\s|$)")
+_STATUS = re.compile(r"\((healthy|warning|critical|unknown)\)")
+# Abnormal readings about these are risks to flag, not causes of the incident.
+_RISK_KEYS = ("certificate", "rotation", "expir")
 
 
 def _mentions(line: str, keys: tuple[str, ...]) -> bool:
@@ -143,6 +152,9 @@ def _mentions(line: str, keys: tuple[str, ...]) -> bool:
 
 
 def _is_normal_reading(line: str) -> bool:
+    status = _STATUS.search(line.lower())
+    if status:
+        return status.group(1) == "healthy"
     match = _READING.search(line)
     if not match:
         return False
@@ -187,10 +199,12 @@ class MockProvider:
         else:
             classification = "incident"
 
+        at_risk = [l for l in evidence_lines if _mentions(l, _RISK_KEYS) and not _is_normal_reading(l)]
+
         return json.dumps({
             "classification": classification,
             "summary": f"Mock analysis found {len(hypotheses)} candidate cause(s).",
-            "at_risk": [],
+            "at_risk": at_risk,
             "hypotheses": hypotheses,
             "missing_context": [] if hypotheses else ["More signals are needed to form hypotheses"],
         })

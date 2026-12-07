@@ -100,8 +100,15 @@ class Zeus:
         self.limits = limits
         self.max_hypotheses = max_hypotheses
 
+    def _similar(self, incident: Incident) -> list:
+        return self.memory.similar(incident, k=self.limits.max_similar) if self.memory else []
+
+    def context_for(self, incident: Incident) -> str:
+        """The exact, redacted text an analysis of this incident would send to the model."""
+        return build_context(incident, self._similar(incident), self.limits)
+
     def analyze(self, incident: Incident) -> Analysis:
-        similar = self.memory.similar(incident, k=self.limits.max_similar) if self.memory else []
+        similar = self._similar(incident)
         context = build_context(incident, similar, self.limits)
         raw = self.provider.complete(SYSTEM_PROMPT, build_user_prompt(context))
         analysis = parse_analysis(raw, incident.id, self.provider.name, self.max_hypotheses)

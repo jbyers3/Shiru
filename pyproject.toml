@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "zeus-incident"
-version = "0.2.1"
+version = "0.3.0"
 description = "Evidence-first incident reasoning for on-call engineers. Zeus advises. Engineers decide."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -13,7 +13,8 @@ license = { file = "LICENSE" }
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=7"]
+aws = ["botocore>=1.31"]
+dev = ["pytest>=7", "botocore>=1.31"]
 
 [project.scripts]
 zeus = "zeus.cli:main"
