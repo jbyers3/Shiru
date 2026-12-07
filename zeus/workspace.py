@@ -146,10 +146,13 @@ class Workspace:
 
     # --- access -----------------------------------------------------------
 
-    def login(self, user: str, role: str) -> Session:
+    def login(self, user: str, role: str, via: str = "cli") -> Session:
+        """`via` records how the user was established: "cli" (--user) or "aws" (caller identity)."""
         if role not in ROLES:
             raise PermissionDenied(f"unknown role '{role}' (use one of: {', '.join(ROLES)})")
-        self.audit.record("login", user, role=role)
+        if not user or not user.strip():
+            raise PermissionDenied("a user is required")
+        self.audit.record("login", user, role=role, via=via)
         return Session(user=user, role=role)
 
     def _require(self, session: Session, permission: str) -> None:
@@ -217,6 +220,13 @@ class Workspace:
             remaining=remaining,
         )
         return analysis
+
+    def preview(self, session: Session, incident: Incident) -> str:
+        """What an analysis would send to the model, without calling it or using budget."""
+        self._require(session, "analyze")
+        _safe_id(incident.id)
+        self.audit.record("preview", session.user, incident_id=incident.id)
+        return self.zeus.context_for(incident)
 
     def log_attempt(
         self,
