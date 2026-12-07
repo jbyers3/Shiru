@@ -12,6 +12,17 @@ def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _text_list(value: Any, field_name: str) -> list[str]:
+    """Accept a list of strings or a single string; never split a string into characters."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    if isinstance(value, list):
+        return [str(v) for v in value if v is not None and str(v).strip()]
+    raise ValueError(f"incident field '{field_name}' must be a list of strings")
+
+
 class Classification(str, Enum):
     INCIDENT = "incident"
     MAINTENANCE = "maintenance"
@@ -44,11 +55,46 @@ class Signal:
     value: Any
     unit: str | None = None
     timestamp: str | None = None
+    resource: str | None = None
+    status: str | None = None
+
+    @classmethod
+    def from_dict(cls, data: Any) -> "Signal":
+        """Build a signal from Zeus or Montell field names.
+
+        Montell signals use `metric` and `observed_at` and add `resource` and
+        `status`; those map onto the Zeus fields. Unknown fields are ignored.
+        """
+        if not isinstance(data, dict):
+            raise ValueError("each signal must be a JSON object")
+        name = data.get("name") or data.get("metric")
+        if not data.get("source") or not name:
+            raise ValueError("each signal needs a 'source' and a 'name' (or 'metric')")
+        if "value" not in data:
+            raise ValueError(f"signal '{name}' is missing 'value'")
+
+        def optional(*keys: str) -> str | None:
+            for key in keys:
+                if data.get(key) not in (None, ""):
+                    return str(data[key])
+            return None
+
+        return cls(
+            source=str(data["source"]),
+            name=str(name),
+            value=data["value"],
+            unit=optional("unit"),
+            timestamp=optional("timestamp", "observed_at"),
+            resource=optional("resource"),
+            status=optional("status"),
+        )
 
     def render(self) -> str:
+        target = f"{self.resource} " if self.resource else ""
         unit = f" {self.unit}" if self.unit else ""
+        status = f" ({self.status})" if self.status else ""
         when = f" @ {self.timestamp}" if self.timestamp else ""
-        return f"[{self.source}] {self.name} = {self.value}{unit}{when}"
+        return f"[{self.source}] {target}{self.name} = {self.value}{unit}{status}{when}"
 
 
 @dataclass
@@ -66,10 +112,15 @@ class Incident:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Incident":
+        if not isinstance(data, dict):
+            raise ValueError("an incident must be a JSON object")
         for key in ("id", "app", "title"):
             if not data.get(key):
                 raise ValueError(f"incident is missing required field '{key}'")
-        signals = [Signal(**s) for s in data.get("signals", [])]
+        raw_signals = data.get("signals") or []
+        if not isinstance(raw_signals, list):
+            raise ValueError("incident field 'signals' must be a list")
+        signals = [Signal.from_dict(s) for s in raw_signals]
         return cls(
             id=str(data["id"]),
             app=str(data["app"]),
@@ -78,9 +129,9 @@ class Incident:
             opened_at=str(data.get("opened_at") or utcnow()),
             description=str(data.get("description", "")),
             signals=signals,
-            recent_changes=list(data.get("recent_changes", [])),
-            maintenance_windows=list(data.get("maintenance_windows", [])),
-            dependencies=list(data.get("dependencies", [])),
+            recent_changes=_text_list(data.get("recent_changes"), "recent_changes"),
+            maintenance_windows=_text_list(data.get("maintenance_windows"), "maintenance_windows"),
+            dependencies=_text_list(data.get("dependencies"), "dependencies"),
         )
 
     def to_dict(self) -> dict[str, Any]:

@@ -8,7 +8,8 @@ loop:
   window, which limits cost and keeps engineers from outsourcing judgment.
 * Forced engagement: an incident cannot be closed until the engineer has
   logged what they tried against every hypothesis (or recorded a
-  "none of the above" finding).
+  "none of the above" finding). When Zeus offers no hypotheses, a confirmed
+  "none of the above" finding is required.
 * Institutional memory: every closed incident becomes a disposition that
   informs future analyses.
 * Audit: every action is written to an append-only log.
@@ -267,15 +268,24 @@ class Workspace:
             raise GuardrailError("root cause and resolution are required")
         if self.is_closed(incident_id):
             raise GuardrailError(f"incident {incident_id} is already closed")
+        analysis = self.load_analysis(incident_id)
         attempts = self.attempts(incident_id)
         found_elsewhere = any(a.hypothesis_rank == NONE_OF_THE_ABOVE and a.outcome is Outcome.CONFIRMED for a in attempts)
-        open_ranks = self.unaddressed(incident_id)
-        if open_ranks and not found_elsewhere:
-            raise GuardrailError(
-                "log what you tried for each hypothesis before closing; still open: "
-                + ", ".join(str(r) for r in open_ranks)
-                + f" (or log the real cause as hypothesis {NONE_OF_THE_ABOVE}, none of the above)"
-            )
+        if not found_elsewhere:
+            if not analysis.hypotheses:
+                # Nothing to rule out is not the same as nothing to record: an
+                # uninvestigated close would enter institutional memory.
+                raise GuardrailError(
+                    "Zeus offered no hypotheses for this incident; log what you found as hypothesis "
+                    f"{NONE_OF_THE_ABOVE} (none of the above) with outcome confirmed before closing"
+                )
+            open_ranks = sorted(analysis.ranks() - {a.hypothesis_rank for a in attempts})
+            if open_ranks:
+                raise GuardrailError(
+                    "log what you tried for each hypothesis before closing; still open: "
+                    + ", ".join(str(r) for r in open_ranks)
+                    + f" (or log the real cause as hypothesis {NONE_OF_THE_ABOVE}, none of the above)"
+                )
         incident = self.load_incident(incident_id)
         disposition = Disposition(
             incident_id=incident_id,

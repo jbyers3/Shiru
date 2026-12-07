@@ -11,7 +11,7 @@ import json
 import os
 import re
 import urllib.request
-from typing import Protocol
+from typing import Callable, Protocol
 
 
 class ProviderError(RuntimeError):
@@ -91,7 +91,9 @@ class OpenAIProvider:
             raise ProviderError(f"unexpected OpenAI response: {data}") from exc
 
 
-# (keywords, cause, next steps) used by the offline mock provider.
+# (keywords, cause, next steps) used by the offline mock provider. A keyword
+# matches at the start of a word, so "block" finds "blocked_sessions" but
+# "lock" does not fire on "clock".
 _RULES: list[tuple[tuple[str, ...], str, list[str]]] = [
     (("block", "lock", "deadlock"),
      "Lock contention from a long-running or uncommitted transaction",
@@ -101,7 +103,7 @@ _RULES: list[tuple[tuple[str, ...], str, list[str]]] = [
      "CPU saturation from an expensive query or a plan regression",
      ["Pull the top queries by CPU for the window",
       "Compare current plans against the last known good plan"]),
-    (("page_life", "page life", "ple", "memory", "buffer"),
+    (("page_life", "page life", "memory", "buffer"),
      "Memory pressure evicting the buffer pool",
      ["Check page life expectancy trend and memory grants pending",
       "Look for a large scan or new workload competing for memory"]),
@@ -113,7 +115,7 @@ _RULES: list[tuple[tuple[str, ...], str, list[str]]] = [
      "A batch or ETL job overlapping peak traffic",
      ["List jobs running during the window and their durations",
       "Compare against the job's normal schedule and runtime"]),
-    (("disk", "latency", "storage", "io_"),
+    (("disk", "storage", "io_", "read_latency", "write_latency"),
      "Storage latency slowing reads and writes",
      ["Check read/write latency per volume for the window",
       "Confirm whether backups or snapshots were running"]),
@@ -122,6 +124,30 @@ _RULES: list[tuple[tuple[str, ...], str, list[str]]] = [
      ["Diff behavior before and after the change time",
       "Ask the change owner whether a rollback is safe"]),
 ]
+
+
+# A reading inside its normal range is not evidence of a problem, so the mock
+# never cites it in support of a hypothesis. (metric fragment, "is normal" test)
+_NORMAL_RANGES: list[tuple[str, Callable[[float], bool]]] = [
+    ("cpu", lambda v: v < 80),
+    ("page_life", lambda v: v >= 300),
+    ("blocked_sessions", lambda v: v == 0),
+    ("memory_grants_pending", lambda v: v == 0),
+]
+_READING = re.compile(r"=\s*(-?\d+(?:\.\d+)?)(?=\s|$)")
+
+
+def _mentions(line: str, keys: tuple[str, ...]) -> bool:
+    lowered = line.lower()
+    return any(re.search(r"(?<![a-z0-9])" + re.escape(k), lowered) for k in keys)
+
+
+def _is_normal_reading(line: str) -> bool:
+    match = _READING.search(line)
+    if not match:
+        return False
+    value, lowered = float(match.group(1)), line.lower()
+    return any(fragment in lowered and is_normal(value) for fragment, is_normal in _NORMAL_RANGES)
 
 
 class MockProvider:
@@ -135,7 +161,7 @@ class MockProvider:
         lowered = user.lower()
         hypotheses = []
         for keys, cause, steps in _RULES:
-            hits = [l for l in evidence_lines if any(k in l.lower() for k in keys)]
+            hits = [l for l in evidence_lines if _mentions(l, keys) and not _is_normal_reading(l)]
             if hits:
                 hypotheses.append({
                     "cause": cause,

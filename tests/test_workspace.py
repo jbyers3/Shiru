@@ -159,3 +159,25 @@ def test_concurrent_budget_reservations(tmp_path):
     with ThreadPoolExecutor(max_workers=8) as executor:
         assert sum(executor.map(reserve, range(12))) == 3
     assert ration.remaining("demo") == 0
+
+
+def test_close_without_hypotheses_requires_a_confirmed_finding(ws):
+    eng = ws.login("jb", "engineer")
+    quiet = Incident.from_dict({"id": "INC-3001", "app": "payments", "title": "Users report slowness",
+                                "signals": [{"source": "apm", "name": "error_rate", "value": 0.4}]})
+    assert ws.analyze(eng, quiet).hypotheses == []
+    with pytest.raises(GuardrailError, match="no hypotheses"):
+        ws.close(eng, quiet.id, "unknown", "closed")
+    assert ws.memory.all() == []  # nothing uninvestigated reached institutional memory
+    ws.log_attempt(eng, quiet.id, NONE_OF_THE_ABOVE, "checked recent deploys", "bad feature flag", "inconclusive")
+    with pytest.raises(GuardrailError, match="no hypotheses"):
+        ws.close(eng, quiet.id, "bad feature flag", "turned the flag off")
+    ws.log_attempt(eng, quiet.id, NONE_OF_THE_ABOVE, "toggled the flag", "errors stopped", "confirmed")
+    assert ws.close(eng, quiet.id, "bad feature flag", "turned the flag off").closed_by == "jb"
+
+
+def test_cli_reports_bad_incident_file_cleanly(tmp_path, capsys):
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"id": "INC-9", "app": "a", "title": "t", "signals": [{"value": 1}]}))
+    assert main(["--home", str(tmp_path / "home"), "analyze", str(bad), "--user", "jb"]) == 1
+    assert "zeus: each signal needs a 'source'" in capsys.readouterr().err
