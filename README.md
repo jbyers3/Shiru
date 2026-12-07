@@ -92,7 +92,7 @@ Zeus only reads from Montell; it never writes back. Requests are signed with you
 
 ```bash
 git clone https://github.com/jbyers3/zeus && cd zeus
-python3 -m pip install --user -e ".[aws]"
+python3 -m pip install -e ".[aws]"   # outside a virtualenv, add --user
 export MONTELL_API_URL=$(aws cloudformation describe-stacks --stack-name montell-demo \
   --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
 
@@ -102,6 +102,8 @@ zeus analyze --from-montell --app demo-commerce --dry-run # exactly what would g
 zeus analyze --from-montell --app demo-commerce \
   --change "CHG-5150: index maintenance moved to 10:00"   # optional context Montell doesn't collect yet
 ```
+
+If `zeus` isn't found after installing, run it as `python3 -m zeus.cli` instead (for example `python3 -m zeus.cli whoami`).
 
 From your own machine, install with `pip install -e ".[aws]"` and use any AWS CLI credentials (`aws configure`, `aws sso login`, or `AWS_PROFILE`). For a local Montell (`python -m montell --mode demo`), add `--montell-url http://127.0.0.1:8080 --montell-unsigned`.
 
