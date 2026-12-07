@@ -26,6 +26,8 @@ def _print_analysis(analysis: Analysis, remaining: int) -> None:
     if analysis.summary:
         print(f"\n{analysis.summary}")
     print("\nCompeting hypotheses:")
+    if not analysis.hypotheses:
+        print("\n  None. The evidence does not support a specific cause yet.")
     for h in analysis.hypotheses:
         print(f"\n  {h.rank}. {h.cause}  (model likelihood: {likelihood_label(h.confidence)})")
         for e in h.evidence:
@@ -42,7 +44,10 @@ def _print_analysis(analysis: Analysis, remaining: int) -> None:
         for s in analysis.similar_events:
             print(f"  - {s}")
     print(f"\nAnalyses left this window: {remaining}")
-    print("Log what you try against each hypothesis with `zeus attempt` before closing.\n")
+    if analysis.hypotheses:
+        print("Log what you try against each hypothesis with `zeus attempt` before closing.\n")
+    else:
+        print(f"Investigate by hand, then log what you find as hypothesis {NONE_OF_THE_ABOVE} with `zeus attempt` before closing.\n")
 
 
 def build_parser() -> argparse.ArgumentParser:

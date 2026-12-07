@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -7,6 +8,8 @@ from zeus.engine import AnalysisError, Zeus, parse_analysis
 from zeus.models import Classification, Incident, Signal
 from zeus.providers import MockProvider
 from zeus.redact import redact
+
+EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "incident_blocking.json"
 
 
 def _incident(**overrides):
@@ -105,3 +108,53 @@ def test_additional_token_redaction():
     values = ["AIza" + "a" * 35, "ya29.exampletoken", "xoxb-example-token", "ghp_" + "a" * 30, "postgres://demo:secret@host/db"]
     cleaned = redact(" ".join(values))
     assert all(value not in cleaned for value in values)
+
+
+def test_mock_does_not_cite_normal_readings_as_evidence():
+    analysis = Zeus(MockProvider()).analyze(Incident.from_dict(json.loads(EXAMPLE.read_text())))
+    causes = [h.cause for h in analysis.hypotheses]
+    assert causes[0].startswith("Lock contention")
+    assert any("ETL" in c for c in causes)
+    cited = " ".join(e for h in analysis.hypotheses for e in h.evidence)
+    # CPU at 38%, healthy page life expectancy, and app endpoint latency are not
+    # evidence of CPU saturation, memory pressure, or slow storage.
+    for normal in ("cpu_percent", "page_life_expectancy", "submit_endpoint_p99_latency"):
+        assert normal not in cited
+
+
+def test_mock_cites_abnormal_readings():
+    hot = _incident(signals=[{"source": "sql", "name": "cpu_percent", "value": 97, "unit": "%"}])
+    assert Zeus(MockProvider()).analyze(hot).hypotheses[0].cause.startswith("CPU saturation")
+    calm = _incident(signals=[{"source": "sql", "name": "blocked_sessions", "value": 0}])
+    assert Zeus(MockProvider()).analyze(calm).hypotheses == []
+
+
+def test_montell_style_signal_is_accepted():
+    incident = _incident(signals=[{
+        "source": "dynatrace", "application": "demo", "resource": "demo-api", "metric": "response_p95",
+        "value": 820, "unit": "ms", "status": "warning", "observed_at": "2026-12-07T15:00:00Z",
+    }])
+    signal = incident.signals[0]
+    assert (signal.name, signal.resource, signal.status, signal.timestamp) == (
+        "response_p95", "demo-api", "warning", "2026-12-07T15:00:00Z")
+    assert signal.render() == "[dynatrace] demo-api response_p95 = 820 ms (warning) @ 2026-12-07T15:00:00Z"
+
+
+def test_bad_signal_shapes_raise_clear_errors():
+    with pytest.raises(ValueError, match="source"):
+        _incident(signals=[{"name": "x", "value": 1}])
+    with pytest.raises(ValueError, match="missing 'value'"):
+        _incident(signals=[{"source": "s", "name": "x"}])
+    with pytest.raises(ValueError, match="must be a list"):
+        _incident(signals={"source": "s"})
+    with pytest.raises(ValueError, match="JSON object"):
+        Incident.from_dict(["not", "an", "incident"])
+
+
+def test_single_string_list_fields_are_not_split_into_characters():
+    incident = _incident(recent_changes="CHG-1: deploy", maintenance_windows="", dependencies=["db", None])
+    assert incident.recent_changes == ["CHG-1: deploy"]
+    assert incident.maintenance_windows == []
+    assert incident.dependencies == ["db"]
+    with pytest.raises(ValueError, match="recent_changes"):
+        _incident(recent_changes={"id": "CHG-1"})
