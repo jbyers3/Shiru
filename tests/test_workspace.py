@@ -3,10 +3,10 @@ from pathlib import Path
 
 import pytest
 
-from zeus.cli import main
-from zeus.models import NONE_OF_THE_ABOVE, Incident
-from zeus.providers import MockProvider
-from zeus.workspace import GuardrailError, PermissionDenied, RationExceeded, Workspace
+from shiru.cli import main
+from shiru.models import NONE_OF_THE_ABOVE, Incident
+from shiru.providers import MockProvider
+from shiru.workspace import GuardrailError, PermissionDenied, RationExceeded, Workspace
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "incident_blocking.json"
 
@@ -148,7 +148,7 @@ def test_inconclusive_alternative_does_not_allow_close(ws, incident):
 
 def test_concurrent_budget_reservations(tmp_path):
     from concurrent.futures import ThreadPoolExecutor
-    from zeus.workspace import Rationer
+    from shiru.workspace import Rationer
     ration = Rationer(tmp_path / "budget.sqlite3", 3, 600, lambda: 1000.0)
     def reserve(_):
         try:
@@ -180,4 +180,4 @@ def test_cli_reports_bad_incident_file_cleanly(tmp_path, capsys):
     bad = tmp_path / "bad.json"
     bad.write_text(json.dumps({"id": "INC-9", "app": "a", "title": "t", "signals": [{"value": 1}]}))
     assert main(["--home", str(tmp_path / "home"), "analyze", str(bad), "--user", "jb"]) == 1
-    assert "zeus: each signal needs a 'source'" in capsys.readouterr().err
+    assert "shiru: each signal needs a 'source'" in capsys.readouterr().err

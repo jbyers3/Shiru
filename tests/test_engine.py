@@ -3,11 +3,11 @@ from pathlib import Path
 
 import pytest
 
-from zeus.context import ContextLimits, build_context
-from zeus.engine import AnalysisError, Zeus, parse_analysis
-from zeus.models import Classification, Incident, Signal
-from zeus.providers import MockProvider
-from zeus.redact import redact
+from shiru.context import ContextLimits, build_context
+from shiru.engine import AnalysisError, Shiru, parse_analysis
+from shiru.models import Classification, Incident, Signal
+from shiru.providers import MockProvider
+from shiru.redact import redact
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "incident_blocking.json"
 
@@ -81,14 +81,14 @@ def test_context_is_bounded_and_redacted():
 
 
 def test_mock_provider_end_to_end():
-    analysis = Zeus(MockProvider()).analyze(_incident())
+    analysis = Shiru(MockProvider()).analyze(_incident())
     assert analysis.classification is Classification.INCIDENT
     assert analysis.hypotheses[0].cause.startswith("Lock contention")
     assert all(h.evidence for h in analysis.hypotheses)
 
 
 def test_mock_provider_classifies_noise_without_signals():
-    analysis = Zeus(MockProvider()).analyze(_incident(signals=[]))
+    analysis = Shiru(MockProvider()).analyze(_incident(signals=[]))
     assert analysis.classification is Classification.NOISE
     assert analysis.hypotheses == []
 
@@ -111,7 +111,7 @@ def test_additional_token_redaction():
 
 
 def test_mock_does_not_cite_normal_readings_as_evidence():
-    analysis = Zeus(MockProvider()).analyze(Incident.from_dict(json.loads(EXAMPLE.read_text())))
+    analysis = Shiru(MockProvider()).analyze(Incident.from_dict(json.loads(EXAMPLE.read_text())))
     causes = [h.cause for h in analysis.hypotheses]
     assert causes[0].startswith("Lock contention")
     assert any("ETL" in c for c in causes)
@@ -124,12 +124,12 @@ def test_mock_does_not_cite_normal_readings_as_evidence():
 
 def test_mock_cites_abnormal_readings():
     hot = _incident(signals=[{"source": "sql", "name": "cpu_percent", "value": 97, "unit": "%"}])
-    assert Zeus(MockProvider()).analyze(hot).hypotheses[0].cause.startswith("CPU saturation")
+    assert Shiru(MockProvider()).analyze(hot).hypotheses[0].cause.startswith("CPU saturation")
     calm = _incident(signals=[{"source": "sql", "name": "blocked_sessions", "value": 0}])
-    assert Zeus(MockProvider()).analyze(calm).hypotheses == []
+    assert Shiru(MockProvider()).analyze(calm).hypotheses == []
 
 
-def test_montell_style_signal_is_accepted():
+def test_miru_style_signal_is_accepted():
     incident = _incident(signals=[{
         "source": "dynatrace", "application": "demo", "resource": "demo-api", "metric": "response_p95",
         "value": 820, "unit": "ms", "status": "warning", "observed_at": "2026-12-07T15:00:00Z",

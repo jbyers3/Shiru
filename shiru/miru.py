@@ -1,8 +1,8 @@
-"""Read live signals from a Montell backend and shape them into a Zeus incident.
+"""Read live signals from a Miru backend and shape them into a Shiru incident.
 
-Montell observes. Zeus reasons. Engineers decide.
+Miru sees. Shiru knows. Engineers decide.
 
-Zeus only reads from Montell; it never writes back. Requests to a Montell
+Shiru only reads from Miru; it never writes back. Requests to a Miru
 deployed on AWS are SigV4-signed with the caller's own AWS credentials, so
 access is governed by IAM (execute-api:Invoke on the two GET routes).
 """
@@ -20,7 +20,7 @@ from typing import Any, Callable, Iterable
 from .models import Incident, Signal
 
 
-class MontellError(RuntimeError):
+class MiruError(RuntimeError):
     pass
 
 
@@ -28,14 +28,14 @@ ABNORMAL = ("critical", "warning")
 _STATUS_ORDER = {"critical": 0, "warning": 1, "unknown": 2, "healthy": 3}
 
 
-class MontellClient:
-    """Read-only client for Montell's /api/signals and /api/collectors."""
+class MiruClient:
+    """Read-only client for Miru's /api/signals and /api/collectors."""
 
     def __init__(self, base_url: str | None, *, sign: bool = True, region: str | None = None, timeout: float = 20):
         if not base_url:
-            raise MontellError(
-                "no Montell URL: set MONTELL_API_URL or pass --montell-url "
-                "(the ApiUrl output of your Montell stack)"
+            raise MiruError(
+                "no Miru URL: set MIRU_API_URL or pass --miru-url "
+                "(the ApiUrl output of your Miru stack)"
             )
         self.base_url = base_url.rstrip("/")
         self.sign = sign
@@ -46,7 +46,7 @@ class MontellClient:
 
             self.region = region_from_url(self.base_url) or default_region()
             if not self.region:
-                raise MontellError("could not tell which AWS region Montell is in; pass --montell-region")
+                raise MiruError("could not tell which AWS region Miru is in; pass --miru-region")
 
     def _get(self, path: str) -> Any:
         url = self.base_url + path
@@ -57,35 +57,35 @@ class MontellClient:
             try:
                 headers = signed_headers("GET", url, self.region)
             except AWSError as exc:
-                raise MontellError(str(exc)) from exc
+                raise MiruError(str(exc)) from exc
         request = urllib.request.Request(url, headers=headers, method="GET")
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 body = response.read()
         except urllib.error.HTTPError as exc:
             if exc.code == 403:
-                raise MontellError(
-                    "Montell refused the request (HTTP 403). Unsigned requests are always refused; "
+                raise MiruError(
+                    "Miru refused the request (HTTP 403). Unsigned requests are always refused; "
                     "signed ones need execute-api:Invoke on this API for your AWS identity."
                 ) from exc
-            raise MontellError(f"Montell returned HTTP {exc.code} for {path}") from exc
+            raise MiruError(f"Miru returned HTTP {exc.code} for {path}") from exc
         except (urllib.error.URLError, OSError) as exc:
-            raise MontellError(f"could not reach Montell at {self.base_url}: {exc}") from exc
+            raise MiruError(f"could not reach Miru at {self.base_url}: {exc}") from exc
         try:
             return json.loads(body)
         except ValueError as exc:
-            raise MontellError(f"Montell's {path} response was not JSON") from exc
+            raise MiruError(f"Miru's {path} response was not JSON") from exc
 
     def signals(self) -> list[dict[str, Any]]:
         data = self._get("/api/signals")
         if not isinstance(data, list) or not all(isinstance(row, dict) for row in data):
-            raise MontellError("Montell's /api/signals response was not a list of signals")
+            raise MiruError("Miru's /api/signals response was not a list of signals")
         return data
 
     def collectors(self) -> dict[str, Any]:
         data = self._get("/api/collectors")
         if not isinstance(data, dict):
-            raise MontellError("Montell's /api/collectors response was not an object")
+            raise MiruError("Miru's /api/collectors response was not an object")
         return data
 
 
@@ -119,39 +119,39 @@ def incident_from_signals(
     maintenance: Iterable[str] = (),
     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
 ) -> Incident:
-    """One application's latest Montell readings as a Zeus incident.
+    """One application's latest Miru readings as a Shiru incident.
 
-    Montell's status decides what is abnormal. Warning and critical readings
-    come first so they survive Zeus's context limit; healthy readings are kept
+    Miru's status decides what is abnormal. Warning and critical readings
+    come first so they survive Shiru's context limit; healthy readings are kept
     as context, because a normal reading is evidence against some causes.
     """
     if not signals:
-        raise MontellError("Montell has no signals yet; wait for its next collection run")
+        raise MiruError("Miru has no signals yet; wait for its next collection run")
     apps = sorted({_app(row) for row in signals})
     if app is None:
         if len(apps) > 1:
-            raise MontellError("Montell has signals for several applications; choose one with --app: " + ", ".join(apps))
+            raise MiruError("Miru has signals for several applications; choose one with --app: " + ", ".join(apps))
         app = apps[0]
     rows = [row for row in signals if _app(row) == app]
     if not rows:
-        raise MontellError(f"Montell has no signals for application '{app}' (it has: {', '.join(apps)})")
+        raise MiruError(f"Miru has no signals for application '{app}' (it has: {', '.join(apps)})")
 
     rows.sort(key=lambda r: (_STATUS_ORDER[_status(r)], str(r.get("source")), str(r.get("resource")), str(r.get("metric"))))
     counts = Counter(_status(row) for row in rows)
     abnormal = counts["critical"] + counts["warning"]
     if not abnormal:
-        raise MontellError(f"all {len(rows)} Montell signals for {app} are healthy; nothing to analyze")
+        raise MiruError(f"all {len(rows)} Miru signals for {app} are healthy; nothing to analyze")
 
     stamp = now().astimezone(timezone.utc)
     parts = [f"{counts[s]} {s}" for s in ABNORMAL if counts[s]]
     return Incident(
-        id=incident_id or f"MON-{_slug(app)}-{stamp:%Y%m%d-%H%M}",
+        id=incident_id or f"MIRU-{_slug(app)}-{stamp:%Y%m%d-%H%M}",
         app=app,
-        title=f"{app}: {' and '.join(parts)} signal{'s' if abnormal > 1 else ''} in Montell",
+        title=f"{app}: {' and '.join(parts)} signal{'s' if abnormal > 1 else ''} in Miru",
         severity="high" if counts["critical"] else "medium",
         opened_at=stamp.isoformat(timespec="seconds"),
         description=(
-            f"Opened from Montell's latest readings for {app}. Statuses come from Montell's collectors. "
+            f"Opened from Miru's latest readings for {app}. Statuses come from Miru's collectors. "
             f"Healthy readings ({counts['healthy']}) are included as context."
         ),
         signals=[Signal.from_dict(row) for row in rows],
