@@ -1,6 +1,6 @@
 """AWS helpers: SigV4 request signing and the caller's AWS identity.
 
-These need botocore, installed with `pip install "zeus-incident[aws]"`. Zeus's
+These need botocore, installed with `pip install "shiru-incident[aws]"`. Shiru's
 core has no dependencies, and nothing in this module is imported unless AWS
 is actually used.
 """
@@ -34,7 +34,7 @@ def _session() -> Any:
     try:
         from botocore.session import Session
     except ImportError as exc:
-        raise AWSError('AWS support needs botocore: pip install "zeus-incident[aws]"') from exc
+        raise AWSError('AWS support needs botocore: pip install "shiru-incident[aws]"') from exc
     return Session()
 
 
@@ -43,7 +43,7 @@ def _frozen_credentials(session: Any) -> Any:
     if credentials is None:
         raise AWSError(
             "no AWS credentials found; configure the AWS CLI (aws configure or aws sso login), "
-            "set AWS_PROFILE, or run Zeus in AWS CloudShell"
+            "set AWS_PROFILE, or run Shiru in AWS CloudShell"
         )
     return credentials.get_frozen_credentials()
 

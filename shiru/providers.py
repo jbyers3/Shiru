@@ -1,6 +1,6 @@
-"""Model providers. Zeus is model-agnostic: anything that turns a prompt into text works.
+"""Model providers. Shiru is model-agnostic: anything that turns a prompt into text works.
 
-Real providers use only the standard library, so Zeus has no required
+Real providers use only the standard library, so Shiru has no required
 dependencies. The mock provider is deterministic and needs no API key, which
 makes it the default for demos and tests.
 """
@@ -43,7 +43,7 @@ class AnthropicProvider:
         self.api_key = api_key or os.environ.get("ANTHROPIC_API_KEY")
         if not self.api_key:
             raise ProviderError("ANTHROPIC_API_KEY is not set")
-        self.model = model or os.environ.get("ZEUS_MODEL", "claude-sonnet-5-5")
+        self.model = model or os.environ.get("SHIRU_MODEL", "claude-sonnet-5-5")
         self.max_tokens = max_tokens
         self.name = f"anthropic:{self.model}"
 
@@ -69,7 +69,7 @@ class OpenAIProvider:
         self.api_key = api_key or os.environ.get("OPENAI_API_KEY")
         if not self.api_key:
             raise ProviderError("OPENAI_API_KEY is not set")
-        self.model = model or os.environ.get("ZEUS_MODEL", "gpt-4o")
+        self.model = model or os.environ.get("SHIRU_MODEL", "gpt-4o")
         self.name = f"openai:{self.model}"
 
     def complete(self, system: str, user: str) -> str:
@@ -132,7 +132,7 @@ _RULES: list[tuple[tuple[str, ...], str, list[str]]] = [
 
 # A reading inside its normal range is not evidence of a problem, so the mock
 # never cites it in support of a hypothesis. When the source reports a status
-# (Montell does), that status decides; these ranges are the fallback.
+# (Miru does), that status decides; these ranges are the fallback.
 # (metric fragment, "is normal" test)
 _NORMAL_RANGES: list[tuple[str, Callable[[float], bool]]] = [
     ("cpu", lambda v: v < 80),

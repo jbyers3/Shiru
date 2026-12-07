@@ -1,7 +1,7 @@
 """Institutional memory: closed incidents and how they were resolved.
 
 Every closed incident becomes a disposition. When a new incident arrives,
-Zeus retrieves the most similar past dispositions and shows them to the model
+Shiru retrieves the most similar past dispositions and shows them to the model
 and the engineer, so the team stops re-solving the same problem.
 """
 

@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "zeus-incident"
-version = "0.3.0"
-description = "Evidence-first incident reasoning for on-call engineers. Zeus advises. Engineers decide."
+name = "shiru-incident"
+version = "0.4.0"
+description = "Evidence-first incident reasoning for on-call engineers. Shiru advises. Engineers decide."
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "JB Byers" }]
@@ -17,10 +17,10 @@ aws = ["botocore>=1.31"]
 dev = ["pytest>=7", "botocore>=1.31"]
 
 [project.scripts]
-zeus = "zeus.cli:main"
+shiru = "shiru.cli:main"
 
 [tool.setuptools]
-packages = ["zeus"]
+packages = ["shiru"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

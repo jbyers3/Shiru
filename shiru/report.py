@@ -1,4 +1,4 @@
-"""Markdown incident report: what Zeus suggested, what people tried, how it ended."""
+"""Markdown incident report: what Shiru suggested, what people tried, how it ended."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def render_report(
     ]
     for h in analysis.hypotheses:
         out.append(f"| {h.rank} | {_cell(h.cause)} | {likelihood_label(h.confidence)} | {_cell('; '.join(h.evidence))} |")
-    out.append(f"| {NONE_OF_THE_ABOVE} | None of the above | n/a | Cause found outside Zeus's suggestions |")
+    out.append(f"| {NONE_OF_THE_ABOVE} | None of the above | n/a | Cause found outside Shiru's suggestions |")
 
     out += ["", "## What was tried", ""]
     if attempts:

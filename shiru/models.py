@@ -1,4 +1,4 @@
-"""Core data types for Zeus."""
+"""Core data types for Shiru."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ class Outcome(str, Enum):
 
 
 # Rank 0 is reserved for "none of the above": the engineer found a cause
-# Zeus did not suggest. It is always available on every analysis.
+# Shiru did not suggest. It is always available on every analysis.
 NONE_OF_THE_ABOVE = 0
 
 
@@ -60,10 +60,10 @@ class Signal:
 
     @classmethod
     def from_dict(cls, data: Any) -> "Signal":
-        """Build a signal from Zeus or Montell field names.
+        """Build a signal from Shiru or Miru field names.
 
-        Montell signals use `metric` and `observed_at` and add `resource` and
-        `status`; those map onto the Zeus fields. Unknown fields are ignored.
+        Miru signals use `metric` and `observed_at` and add `resource` and
+        `status`; those map onto the Shiru fields. Unknown fields are ignored.
         """
         if not isinstance(data, dict):
             raise ValueError("each signal must be a JSON object")

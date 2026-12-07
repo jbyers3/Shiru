@@ -1,6 +1,6 @@
 """Guardrails around the engine: who can do what, how often, and what must be recorded.
 
-Zeus never executes anything. The workspace enforces the human side of the
+Shiru never executes anything. The workspace enforces the human side of the
 loop:
 
 * Role-based access: only permitted roles can request analyses or close incidents.
@@ -8,7 +8,7 @@ loop:
   window, which limits cost and keeps engineers from outsourcing judgment.
 * Forced engagement: an incident cannot be closed until the engineer has
   logged what they tried against every hypothesis (or recorded a
-  "none of the above" finding). When Zeus offers no hypotheses, a confirmed
+  "none of the above" finding). When Shiru offers no hypotheses, a confirmed
   "none of the above" finding is required.
 * Institutional memory: every closed incident becomes a disposition that
   informs future analyses.
@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Callable
 
 from .audit import AuditLog
-from .engine import AnalysisError, Zeus
+from .engine import AnalysisError, Shiru
 from .memory import DispositionStore, incident_keywords, keywords
 from .models import (
     NONE_OF_THE_ABOVE,
@@ -74,7 +74,7 @@ def _safe_id(incident_id: str) -> str:
 
 
 def _atomic_json(path: Path, data: dict) -> None:
-    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".zeus-")
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".shiru-")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump(data, stream, indent=2)
@@ -141,7 +141,7 @@ class Workspace:
         self.audit = AuditLog(self.root / "audit.jsonl")
         self.memory = DispositionStore(self.root / "dispositions.jsonl")
         self.rationer = Rationer(self.root / "ration.sqlite3", suggestions_per_window, window_seconds, clock)
-        self.zeus = Zeus(provider, memory=self.memory)
+        self.shiru = Shiru(provider, memory=self.memory)
         self._attempts_path = self.root / "attempts.jsonl"
 
     # --- access -----------------------------------------------------------
@@ -203,7 +203,7 @@ class Workspace:
             self.audit.record("rationed", session.user, incident_id=incident.id)
             raise
         try:
-            analysis = self.zeus.analyze(incident)
+            analysis = self.shiru.analyze(incident)
         except (AnalysisError, ProviderError) as exc:
             self.audit.record("analysis_failed", session.user, incident_id=incident.id,
                               error_type=type(exc).__name__)
@@ -226,7 +226,7 @@ class Workspace:
         self._require(session, "analyze")
         _safe_id(incident.id)
         self.audit.record("preview", session.user, incident_id=incident.id)
-        return self.zeus.context_for(incident)
+        return self.shiru.context_for(incident)
 
     def log_attempt(
         self,
@@ -286,7 +286,7 @@ class Workspace:
                 # Nothing to rule out is not the same as nothing to record: an
                 # uninvestigated close would enter institutional memory.
                 raise GuardrailError(
-                    "Zeus offered no hypotheses for this incident; log what you found as hypothesis "
+                    "Shiru offered no hypotheses for this incident; log what you found as hypothesis "
                     f"{NONE_OF_THE_ABOVE} (none of the above) with outcome confirmed before closing"
                 )
             open_ranks = sorted(analysis.ranks() - {a.hypothesis_rank for a in attempts})

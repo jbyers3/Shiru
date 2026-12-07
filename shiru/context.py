@@ -1,6 +1,6 @@
 """Bounded context: what the model is allowed to see.
 
-Zeus sends a deliberately limited, redacted view of an incident. Limits keep
+Shiru sends a deliberately limited, redacted view of an incident. Limits keep
 cost predictable and stop the model from drowning in irrelevant telemetry.
 """
 

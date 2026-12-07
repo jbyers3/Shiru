@@ -1,4 +1,4 @@
-"""Append-only audit trail of everything people do with Zeus."""
+"""Append-only audit trail of everything people do with Shiru."""
 
 from __future__ import annotations
 

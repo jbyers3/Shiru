@@ -1,14 +1,14 @@
 """Command-line interface.
 
-    zeus analyze examples/incident_blocking.json --user jb
-    zeus analyze --from-montell --app demo-commerce          # user = your AWS identity
-    zeus analyze --from-montell --app demo-commerce --dry-run
-    zeus attempt INC-1001 --hypothesis 1 --tried "checked head blocker" --found "ETL job held locks" --outcome confirmed --user jb
-    zeus close INC-1001 --root-cause "ETL job ran into business hours" --resolution "moved job window" --user jb
-    zeus report INC-1001 --user jb
-    zeus usage --user lead1 --role lead
-    zeus montell-status
-    zeus whoami
+    shiru analyze examples/incident_blocking.json --user jb
+    shiru analyze --from-miru --app demo-commerce          # user = your AWS identity
+    shiru analyze --from-miru --app demo-commerce --dry-run
+    shiru attempt INC-1001 --hypothesis 1 --tried "checked head blocker" --found "ETL job held locks" --outcome confirmed --user jb
+    shiru close INC-1001 --root-cause "ETL job ran into business hours" --resolution "moved job window" --user jb
+    shiru report INC-1001 --user jb
+    shiru usage --user lead1 --role lead
+    shiru miru-status
+    shiru whoami
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from pathlib import Path
 
 from .engine import likelihood_label
 from .models import NONE_OF_THE_ABOVE, Analysis, Incident, Outcome
-from .montell import MontellClient, MontellError, incident_from_signals, summarize
+from .miru import MiruClient, MiruError, incident_from_signals, summarize
 from .providers import ProviderError, get_provider
 from .workspace import GuardrailError, PermissionDenied, RationExceeded, Workspace
 
@@ -54,13 +54,13 @@ def _print_analysis(analysis: Analysis, remaining: int) -> None:
             print(f"  - {s}")
     print(f"\nAnalyses left this window: {remaining}")
     if analysis.hypotheses:
-        print("Log what you try against each hypothesis with `zeus attempt` before closing.\n")
+        print("Log what you try against each hypothesis with `shiru attempt` before closing.\n")
     else:
-        print(f"Investigate by hand, then log what you find as hypothesis {NONE_OF_THE_ABOVE} with `zeus attempt` before closing.\n")
+        print(f"Investigate by hand, then log what you find as hypothesis {NONE_OF_THE_ABOVE} with `shiru attempt` before closing.\n")
 
 
-def _print_montell_status(client: MontellClient, collectors: dict, signals: list[dict]) -> None:
-    print(f"Montell at {client.base_url}  (mode: {collectors.get('mode', 'unknown')}, "
+def _print_miru_status(client: MiruClient, collectors: dict, signals: list[dict]) -> None:
+    print(f"Miru at {client.base_url}  (mode: {collectors.get('mode', 'unknown')}, "
           f"{'signed with your AWS identity' if client.sign else 'unsigned'})")
     print("\nCollectors:")
     rows = collectors.get("collectors") or []
@@ -79,9 +79,9 @@ def _print_montell_status(client: MontellClient, collectors: dict, signals: list
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="zeus", description="Evidence-first incident reasoning. Engineers decide.")
-    parser.add_argument("--home", default=os.environ.get("ZEUS_HOME", ".zeus"), help="state directory (default .zeus)")
-    parser.add_argument("--provider", default=os.environ.get("ZEUS_PROVIDER", "mock"),
+    parser = argparse.ArgumentParser(prog="shiru", description="Evidence-first incident reasoning. Engineers decide.")
+    parser.add_argument("--home", default=os.environ.get("SHIRU_HOME", ".shiru"), help="state directory (default .shiru)")
+    parser.add_argument("--provider", default=os.environ.get("SHIRU_PROVIDER", "mock"),
                         help="mock, anthropic, or openai (default mock)")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -90,22 +90,22 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--role", default="engineer", choices=["viewer", "engineer", "lead"])
         return p
 
-    def with_montell(p: argparse.ArgumentParser) -> argparse.ArgumentParser:
-        p.add_argument("--montell-url", default=os.environ.get("MONTELL_API_URL"),
-                       help="Montell API URL, the ApiUrl output of your Montell stack (or set MONTELL_API_URL)")
-        p.add_argument("--montell-region", default=os.environ.get("MONTELL_REGION"),
-                       help="AWS region of the Montell API (read from the URL when possible)")
-        p.add_argument("--montell-unsigned", action="store_true",
-                       help="send unsigned requests, for a local Montell on your own machine")
+    def with_miru(p: argparse.ArgumentParser) -> argparse.ArgumentParser:
+        p.add_argument("--miru-url", default=os.environ.get("MIRU_API_URL"),
+                       help="Miru API URL, the ApiUrl output of your Miru stack (or set MIRU_API_URL)")
+        p.add_argument("--miru-region", default=os.environ.get("MIRU_REGION"),
+                       help="AWS region of the Miru API (read from the URL when possible)")
+        p.add_argument("--miru-unsigned", action="store_true",
+                       help="send unsigned requests, for a local Miru on your own machine")
         return p
 
-    p = with_montell(with_identity(sub.add_parser("analyze", help="analyze an incident file, or live signals from Montell")))
+    p = with_miru(with_identity(sub.add_parser("analyze", help="analyze an incident file, or live signals from Miru")))
     p.add_argument("incident_file", type=Path, nargs="?")
-    p.add_argument("--from-montell", action="store_true", help="build the incident from Montell's latest signals")
-    p.add_argument("--app", help="Montell application to analyze (required if Montell reports several)")
+    p.add_argument("--from-miru", action="store_true", help="build the incident from Miru's latest signals")
+    p.add_argument("--app", help="Miru application to analyze (required if Miru reports several)")
     p.add_argument("--change", action="append", default=[], help="recent change to include, e.g. 'CHG-2231: ETL moved to 13:55' (repeatable)")
     p.add_argument("--maintenance", action="append", default=[], help="maintenance window to include (repeatable)")
-    p.add_argument("--incident-id", help="incident id to use instead of the generated MON-<app>-<time> id")
+    p.add_argument("--incident-id", help="incident id to use instead of the generated MIRU-<app>-<time> id")
     p.add_argument("--dry-run", action="store_true",
                    help="show exactly what would be sent to the model, without analyzing or using budget")
     p.add_argument("--json", action="store_true", help="print the raw analysis as JSON")
@@ -126,8 +126,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("incident_id")
 
     with_identity(sub.add_parser("usage", help="per-user activity summary (lead only)"))
-    with_montell(sub.add_parser("montell-status", help="check the connection to Montell and summarize its signals"))
-    with_identity(sub.add_parser("whoami", help="show who Zeus will record you as"))
+    with_miru(sub.add_parser("miru-status", help="check the connection to Miru and summarize its signals"))
+    with_identity(sub.add_parser("whoami", help="show who Shiru will record you as"))
     return parser
 
 
@@ -140,26 +140,26 @@ def _resolve_user(user: str | None, region: str | None = None) -> tuple[str, str
     try:
         identity = caller_identity(region)
     except AWSError as exc:
-        raise GuardrailError(f"pass --user, or set up AWS credentials so Zeus can use your AWS identity ({exc})") from exc
+        raise GuardrailError(f"pass --user, or set up AWS credentials so Shiru can use your AWS identity ({exc})") from exc
     return principal_name(identity["arn"]), "aws"
 
 
-def _montell_client(args: argparse.Namespace) -> MontellClient:
-    return MontellClient(args.montell_url, sign=not args.montell_unsigned, region=args.montell_region)
+def _miru_client(args: argparse.Namespace) -> MiruClient:
+    return MiruClient(args.miru_url, sign=not args.miru_unsigned, region=args.miru_region)
 
 
 def _incident(args: argparse.Namespace) -> Incident:
-    montell_only = [flag for flag, value in (("--app", args.app), ("--change", args.change),
+    miru_only = [flag for flag, value in (("--app", args.app), ("--change", args.change),
                     ("--maintenance", args.maintenance), ("--incident-id", args.incident_id)) if value]
-    if args.from_montell and args.incident_file:
-        raise ValueError("use either an incident file or --from-montell, not both")
-    if not args.from_montell:
+    if args.from_miru and args.incident_file:
+        raise ValueError("use either an incident file or --from-miru, not both")
+    if not args.from_miru:
         if not args.incident_file:
-            raise ValueError("give an incident file, or use --from-montell to pull live signals")
-        if montell_only:
-            raise ValueError(f"{', '.join(montell_only)} only applies with --from-montell")
+            raise ValueError("give an incident file, or use --from-miru to pull live signals")
+        if miru_only:
+            raise ValueError(f"{', '.join(miru_only)} only applies with --from-miru")
         return Incident.from_dict(json.loads(args.incident_file.read_text(encoding="utf-8")))
-    signals = _montell_client(args).signals()
+    signals = _miru_client(args).signals()
     return incident_from_signals(signals, args.app, incident_id=args.incident_id,
                                  changes=args.change, maintenance=args.maintenance)
 
@@ -167,12 +167,12 @@ def _incident(args: argparse.Namespace) -> Incident:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        if args.command == "montell-status":
-            client = _montell_client(args)
-            _print_montell_status(client, client.collectors(), client.signals())
+        if args.command == "miru-status":
+            client = _miru_client(args)
+            _print_miru_status(client, client.collectors(), client.signals())
             return 0
 
-        user, via = _resolve_user(args.user, getattr(args, "montell_region", None))
+        user, via = _resolve_user(args.user, getattr(args, "miru_region", None))
         if args.command == "whoami":
             print(f"{user}  ({'your AWS identity' if via == 'aws' else 'from --user'})")
             return 0
@@ -184,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
             incident = _incident(args)
             if args.dry_run:
                 context = ws.preview(session, incident)
-                print(f"Dry run for {incident.id}: this is exactly what Zeus would send to the model, after redaction.")
+                print(f"Dry run for {incident.id}: this is exactly what Shiru would send to the model, after redaction.")
                 print("Nothing was analyzed and no analyses were used.\n")
                 print(context)
                 return 0
@@ -205,8 +205,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "usage":
             print(json.dumps(ws.usage(session), indent=2))
         return 0
-    except (GuardrailError, PermissionDenied, RationExceeded, ProviderError, MontellError, ValueError, FileNotFoundError) as exc:
-        print(f"zeus: {exc}", file=sys.stderr)
+    except (GuardrailError, PermissionDenied, RationExceeded, ProviderError, MiruError, ValueError, FileNotFoundError) as exc:
+        print(f"shiru: {exc}", file=sys.stderr)
         return 1
 
 

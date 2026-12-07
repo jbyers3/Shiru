@@ -87,7 +87,7 @@ def parse_analysis(raw: str, incident_id: str, model: str, max_hypotheses: int =
     )
 
 
-class Zeus:
+class Shiru:
     def __init__(
         self,
         provider: Provider,
